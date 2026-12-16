@@ -78,6 +78,7 @@ extern "C"
 #include "Kaleidoscope-Qukeys.h"
 #include "kaleidoscope/plugin/OverlayKeyDygma.h"
 #include "kaleidoscope/plugin/AutoshiftDygma.h"
+#include "UnintMacros.h"
 #include "kaleidoscope/plugin/CapsWordDygma.h"
 #include "kaleidoscope/plugin/CombosDygma.h"
 
@@ -366,6 +367,10 @@ KALEIDOSCOPE_INIT_PLUGINS
       them. That keeps them out of both delay stages and of the timeline's
       double delivery.*/
     CapsWordTrigger, Autoshift,
+    /*Uninterrupting macros - same reason as Autoshift: keep their own range out of
+      the Qukeys/SuperKeys delay stages. Must also precede DynamicMacros so it sees
+      a macros.map write first and stops playback before macro storage moves.*/
+    UnintMacros,
     keyRoleManager,
     LEDControl, FocusLEDCommand,
     LEDPaletteThemeDefy, ColormapEffectDefy,
