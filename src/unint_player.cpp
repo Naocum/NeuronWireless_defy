@@ -129,10 +129,18 @@ void Player::tick(uint32_t now) {
       stop(s);
     s.alive = false;
   }
+  // The firmware clears its report after every pass: put held keys back
+  // before any step sends a report, and again after the steps so keys one
+  // slot released are restored for the others.
+  assertAllHeld();
   for (uint8_t i = 0; i < kSlots; ++i) {
     if (slots_[i].active)
       run(slots_[i], now);
   }
+  assertAllHeld();
+}
+
+void Player::assertAllHeld() {
   for (uint8_t i = 0; i < kSlots; ++i) {
     const Slot &s = slots_[i];
     if (!s.active)
@@ -219,6 +227,10 @@ void Player::run(Slot &s, uint32_t now) {
   // waits still hands control back to the keyboard every pass.
   bool reached_end = false;
   while (s.active && !reached_end && reached(now, s.due)) {
+    // Backpressure: the host link drains one report per pass, and its queue
+    // overwrites itself when full. Wait until earlier reports have gone out.
+    if (!out_.canEmit())
+      return;
     uint8_t a, b;
 
     if (s.seq == STEP_TAP_SEQUENCE) {

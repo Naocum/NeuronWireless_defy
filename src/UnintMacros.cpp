@@ -12,6 +12,11 @@
 #include "Kaleidoscope-Ranges.h"
 #include "kaleidoscope/key_events.h"
 #include "kaleidoscope/keyswitch_state.h"
+#include "hidDefy.h"
+
+// Report queue of the HID layer (KeyboardioHID/src/hidDefy.cpp). It is drained one
+// report per main-loop pass and overwrites itself when full.
+extern tu_fifo_t tx_ff_hid;
 
 static_assert(unint::UNINT_TOGGLE_FIRST + unint::kRangeSize <= unint::UNINT_HOLD_FIRST &&
                   unint::UNINT_HOLD_FIRST + unint::kRangeSize <= unint::UNINT_ONCE_FIRST,
@@ -43,6 +48,9 @@ class FirmwareOutput : public unint::Output {
   void sendReport() override {
     Runtime.hid().keyboard().sendReport();
     Runtime.hid().mouse().sendReport();
+  }
+  bool canEmit() override {
+    return tu_fifo_count(&tx_ff_hid) == 0;
   }
 };
 

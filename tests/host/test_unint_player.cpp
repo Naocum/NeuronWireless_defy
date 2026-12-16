@@ -3,6 +3,7 @@
 #include "unint_player.h"
 
 #include <cstdio>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -22,12 +23,24 @@ static const char *g_test = "";
 struct FakeOutput : Output {
   std::vector<uint8_t> mem;
   std::vector<std::string> events;
+  // Model of the firmware's HID report (cleared at the end of every pass) and
+  // of its report queue (drained one report per pass).
+  std::set<uint16_t> report;
+  std::vector<std::set<uint16_t> > sent;
+  int queued = 0;
+  bool backpressure = false;
 
   uint8_t readByte(uint16_t pos) override { return pos < mem.size() ? mem[pos] : 0; }
-  void keyDown(uint16_t key) override { events.push_back(fmt("D", key)); }
-  void keyUp(uint16_t key) override { events.push_back(fmt("U", key)); }
-  void assertHeld(uint16_t key) override { events.push_back(fmt("H", key)); }
-  void sendReport() override { events.push_back("R"); }
+  void keyDown(uint16_t key) override { events.push_back(fmt("D", key)); report.insert(key); }
+  void keyUp(uint16_t key) override { events.push_back(fmt("U", key)); report.erase(key); }
+  void assertHeld(uint16_t key) override { events.push_back(fmt("H", key)); report.insert(key); }
+  void sendReport() override { events.push_back("R"); sent.push_back(report); ++queued; }
+  bool canEmit() override { return !backpressure || queued == 0; }
+  // What the firmware does after beforeReportingState: send, clear, drain one.
+  void endPass() {
+    report.clear();
+    if (queued > 0) --queued;
+  }
 
   static std::string fmt(const char *p, uint16_t key) {
     char b[16];
@@ -134,7 +147,7 @@ static void held_key_reasserted_each_tick() {
   const uint32_t times[] = {1, 2, 999};
   for (uint32_t t : times) {
     p.tick(t);
-    CHECK(o.count("H:00E1") == 1);
+    CHECK(o.count("H:00E1") >= 1);
     CHECK(o.count("U:00E1") == 0);
     o.take();
   }
@@ -312,6 +325,56 @@ static void clock_wraparound() {
   CHECK(o.take() == "D:0004 R U:0004 R");
 }
 
+static void held_modifier_in_reports_after_wait() {
+  g_test = __func__;
+  FakeOutput o;
+  // Ctrl down, wait 10, tap C, Ctrl up: C must be sent together with Ctrl.
+  o.mem = {3, 0, 0xE0, 2, 0, 10, 5, 0, 0x06, 4, 0, 0xE0, 0};
+  Player p(o);
+  p.start(MODE_ONCE, 0, 1, 0, size16(o), 0);
+  p.tick(0);
+  o.endPass();
+  o.sent.clear();
+  p.tick(10);
+  CHECK(!o.sent.empty());
+  CHECK(o.sent[0].count(0x00E0) == 1 && o.sent[0].count(0x0006) == 1);
+}
+
+static void backpressure_holds_steps_until_queue_drains() {
+  g_test = __func__;
+  FakeOutput o;
+  o.backpressure = true;
+  o.mem = {5, 0, 0x04, 0};
+  Player p(o);
+  p.start(MODE_TOGGLE, 0, 1, 0, size16(o), 0);
+  int queued_max = 0;
+  int taps = 0;
+  for (uint32_t t = 0; t < 100; ++t) {
+    p.tick(t);
+    taps += o.count("D:0004");
+    o.events.clear();
+    if (o.queued > queued_max) queued_max = o.queued;
+    o.endPass();
+  }
+  CHECK(queued_max <= 2);  // never more than one tap's reports waiting
+  CHECK(taps >= 30);       // and the loop still makes progress
+}
+
+static void backpressure_still_reasserts_held_keys() {
+  g_test = __func__;
+  FakeOutput o;
+  o.mem = {3, 0, 0xE1, 2, 0x03, 0xE8, 0};
+  Player p(o);
+  p.start(MODE_TOGGLE, 0, 1, 0, size16(o), 0);
+  p.tick(0);
+  o.endPass();
+  o.backpressure = true;
+  o.queued = 5;
+  o.events.clear();
+  p.tick(1);
+  CHECK(o.count("H:00E1") >= 1);
+}
+
 int main() {
   classify_ranges();
   once_plays_tap_then_frees();
@@ -334,6 +397,9 @@ int main() {
   offset_selects_macro();
   stop_all_releases_everything();
   clock_wraparound();
+  held_modifier_in_reports_after_wait();
+  backpressure_holds_steps_until_queue_drains();
+  backpressure_still_reasserts_held_keys();
   if (g_failures) {
     std::printf("%d check(s) failed\n", g_failures);
     return 1;

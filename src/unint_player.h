@@ -42,6 +42,9 @@ struct Output {
   // Keep key in the report built during the current firmware pass.
   virtual void assertHeld(uint16_t key) = 0;
   virtual void sendReport() = 0;
+  // False while earlier reports are still waiting to go out to the host.
+  // Steps that emit reports wait until it is true again.
+  virtual bool canEmit() = 0;
 
  protected:
   ~Output() {}
@@ -88,6 +91,7 @@ class Player {
   };
 
   void run(Slot &s, uint32_t now);
+  void assertAllHeld();
   bool read(Slot &s, uint8_t &b);
   void press(Slot &s, uint16_t key, uint32_t now);
   void release(Slot &s, uint16_t key, uint32_t now);
