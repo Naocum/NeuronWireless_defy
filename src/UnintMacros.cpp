@@ -101,8 +101,13 @@ EventHandlerResult UnintMacros::onFocusEvent(const char *command) {
   }
 
   // Bazecor rewriting macro storage moves every macro: stop playback first so
-  // nothing reads shifted bytes. DynamicMacros still handles the command.
-  if (strcmp_P(command, PSTR("macros.map")) == 0 && !::Focus.isEOL())
+  // nothing reads shifted bytes. A keymap rewrite can remove the key that
+  // would stop a toggle loop, so it stops playback too. The owning plugins
+  // still handle these commands.
+  if (!::Focus.isEOL() &&
+      (strcmp_P(command, PSTR("macros.map")) == 0 ||
+       strcmp_P(command, PSTR("keymap.custom")) == 0 ||
+       strcmp_P(command, PSTR("keymap.default")) == 0))
     player.stopAll();
 
   return EventHandlerResult::OK;

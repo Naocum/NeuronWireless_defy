@@ -361,16 +361,17 @@ KALEIDOSCOPE_INIT_PLUGINS
     Combos,
     /*Overlay key plugin - must precede the key-handling plugins to consume OVERLAY events first*/
     OverlayKey,
+    /*Uninterrupting macros - before keyRoleManager, like Autoshift, to keep their own
+      range out of the Qukeys/SuperKeys delay stages; before EEPROMKeymap and
+      DynamicMacros, which consume keymap/macros Focus writes, so playback stops
+      before the keymap or macro storage changes.*/
+    UnintMacros,
     EEPROMKeymap, FirmwareVersion, FocusSettingsCommand, FocusEEPROMCommand, Upgrade,
     /*CapsWord trigger and Autoshift - must precede keyRoleManager so their own
       ranges are consumed before the Qukeys queue and the SuperKeys timeline see
       them. That keeps them out of both delay stages and of the timeline's
       double delivery.*/
     CapsWordTrigger, Autoshift,
-    /*Uninterrupting macros - same reason as Autoshift: keep their own range out of
-      the Qukeys/SuperKeys delay stages. Must also precede DynamicMacros so it sees
-      a macros.map write first and stops playback before macro storage moves.*/
-    UnintMacros,
     keyRoleManager,
     LEDControl, FocusLEDCommand,
     LEDPaletteThemeDefy, ColormapEffectDefy,
